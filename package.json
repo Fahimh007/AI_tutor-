@@ -1,0 +1,38 @@
+{
+  "name": "ai-tutor-platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI Tutor - RAG and web-search based intelligent learning assistant",
+  "workspaces": [
+    "packages/*",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @ai-tutor/shared",
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "dev": "npm run build:shared && concurrently -k -n backend,frontend -c cyan,magenta \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "build": "npm run build:shared && npm run build -w backend && npm run build -w frontend",
+    "start": "npm run start -w backend",
+    "worker": "npm run worker -w backend",
+    "db:migrate": "npm run db:migrate -w backend",
+    "db:seed": "npm run db:seed -w backend",
+    "test": "npm run build:shared && npm run test -w backend && npm run test -w frontend",
+    "test:integration": "npm run build:shared && npm run test:integration -w backend",
+    "test:all": "npm run build:shared && npm run test -w backend && npm run test:integration -w backend && npm run test -w frontend",
+    "lint": "eslint .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
+  },
+  "engines": {
+    "node": ">=22.3.0"
+  }
+}

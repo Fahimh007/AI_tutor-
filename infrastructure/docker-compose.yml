@@ -1,0 +1,136 @@
+# AI Tutor — Docker Compose
+#
+#   docker compose -f infrastructure/docker-compose.yml up -d postgres chroma
+#       -> just the data services (for `npm run dev` on the host)
+#
+#   docker compose -f infrastructure/docker-compose.yml --profile app up -d --build
+#       -> full stack: postgres, chroma, backend API (+ inline ingestion worker), frontend (nginx)
+#
+# The app profile reads secrets and model settings from the root `.env` file.
+name: ai-tutor
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ai_tutor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ai_tutor}
+      POSTGRES_DB: ${POSTGRES_DB:-ai_tutor}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/<major>/docker.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - ai-tutor
+
+  chroma:
+    image: chromadb/chroma:1.5.9
+    restart: unless-stopped
+    environment:
+      IS_PERSISTENT: "TRUE"
+      PERSIST_DIRECTORY: /data
+      ANONYMIZED_TELEMETRY: "FALSE"
+    ports:
+      - "${CHROMA_PORT:-8000}:8000"
+    volumes:
+      - chroma_data:/data
+    healthcheck:
+      # The image ships neither curl nor wget reliably; use the bundled Python to probe v2 heartbeat.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/v2/heartbeat', timeout=3).status == 200 else 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - ai-tutor
+
+  backend:
+    profiles: ["app"]
+    build:
+      context: ..
+      dockerfile: infrastructure/backend.Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ai_tutor}:${POSTGRES_PASSWORD:-ai_tutor}@postgres:5432/${POSTGRES_DB:-ai_tutor}
+      CHROMA_URL: http://chroma:8000
+      UPLOAD_DIR: /data/uploads
+      # Same-origin requests reach the API through the frontend nginx proxy.
+      FRONTEND_URL: ${FRONTEND_ORIGIN:-http://localhost:8080}
+      TRUST_PROXY: "true"
+      # Set COOKIE_SECURE=false in .env only when serving the demo over plain HTTP.
+    ports:
+      - "${BACKEND_PORT:-5000}:5000"
+    volumes:
+      - uploads_data:/data/uploads
+      # Cache for locally downloaded Hugging Face embedding models (EMBEDDING_PROVIDER=local).
+      - hf_cache:/home/node/.cache
+    depends_on:
+      postgres:
+        condition: service_healthy
+      chroma:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:5000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    networks:
+      - ai-tutor
+
+  frontend:
+    profiles: ["app"]
+    build:
+      context: ..
+      dockerfile: infrastructure/frontend.Dockerfile
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:5000
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - ai-tutor
+
+volumes:
+  postgres_data:
+  chroma_data:
+  uploads_data:
+  hf_cache:
+
+networks:
+  ai-tutor:
+    driver: bridge

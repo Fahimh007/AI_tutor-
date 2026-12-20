@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "5a32b3fbbcb879e4e03a8ea1667d1d7456729421ca13335e2a28bd93193fbf51"
+    }
+  }
+}

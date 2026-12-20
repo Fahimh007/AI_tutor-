@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnp/
+
+# Build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Uploaded source documents (private runtime data)
+uploads/
+backend/uploads/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Chroma local data (when not using Docker volume)
+infrastructure/chroma/data/
